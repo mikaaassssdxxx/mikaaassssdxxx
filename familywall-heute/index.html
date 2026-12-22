@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Heute bei uns</title>
+<meta name="claude:search" content="Abreisskalender für die Familie: zeigt jeden Tag automatisch die Termine aus dem FamilyWall-Kalender und darunter die nächsten sieben Tage. Man blättert mit Pfeilen durch die Tage. Weisses Kalenderblatt mit grosser Zahl auf rotem Grund. Auch: Tagesansicht, Familienkalender, daily calendar.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#c4202c,#4d0d14);--on:#fff;--paper:light-dark(#fff,#1d1717);--ink:light-dark(#1a1413,#f6eeec);--soft:light-dark(#6a5e5c,#b8aaa7);--red:light-dark(#c4202c,#ff7a80);--line:light-dark(#e5dedc,#3b302f);--bar:light-dark(#7d101a,#2b060a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--on);font:17px/1.5 Archivo,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+main{max-width:640px;margin:auto;padding:28px 16px 48px}
+[hidden]{display:none!important}
+#sheet{background:var(--paper);color:var(--ink);border-radius:6px;overflow:hidden;box-shadow:0 7px 0 -2px var(--line),0 14px 0 -5px var(--soft)}
+.bind{background:var(--bar);height:30px;display:flex;justify-content:space-around;align-items:center}
+.bind i{width:12px;height:12px;border-radius:50%;background:var(--bg)}
+.day{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;align-items:center;text-align:center;padding:18px 12px 6px}
+h1{margin:0;font-size:32px;line-height:1.05;font-weight:700}
+#num{font-size:clamp(150px,44vw,230px);line-height:.86;font-weight:800;font-stretch:75%;margin:14px 0 12px;font-variant-numeric:tabular-nums}
+#month,#rel{margin:0}#month{font-size:20px;font-weight:600}#rel{color:var(--soft)}
+.sun h1,.sun #num{color:var(--red)}
+button{font:inherit;font-size:16px;font-weight:600;color:inherit;background:none;border:0;min-height:48px;min-width:48px;border-radius:6px;cursor:pointer}
+button:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
+:focus-visible{outline:3px solid currentColor;outline-offset:-3px}
+button svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.5;vertical-align:middle}
+#list{list-style:none;margin:14px 0 0;padding:0 24px 16px}
+#list li{display:grid;grid-template-columns:92px minmax(0,1fr);gap:12px;padding:14px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+#list b{display:block;font-size:21px;line-height:1.25}
+#list small,.t{font-size:15px;color:var(--soft)}.t{padding-top:3px;font-variant-numeric:tabular-nums}
+#list .hol b{font-size:17px;font-weight:500}
+#list .msg{display:block;text-align:center;font-size:19px}
+h2{font-size:22px;margin:44px 0 8px}
+#next{list-style:none;margin:0;padding:0}
+#next button{width:100%;display:grid;grid-template-columns:92px minmax(0,1fr);gap:12px;text-align:start;padding:13px 0;border-top:1px solid #ffffff55;border-radius:0;line-height:1.4;font-weight:400;overflow-wrap:anywhere}
+#next strong{font-weight:700}
+#next span span{display:block}
+.foot{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;justify-content:space-between;margin-top:20px;font-size:15px}
+.foot button{border:1.5px solid #fff;padding:0 18px}
+</style></head><body><main>
+<section id="sheet" aria-live="polite">
+<div class="bind" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<div class="day"><button id="prev" aria-label="Vorheriger Tag"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+<div><h1 id="wd"></h1><div id="num"></div><p id="month"></p><p id="rel"></p></div>
+<button id="fwd" aria-label="Nächster Tag"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
+<ul id="list"></ul></section>
+<h2>Die nächsten sieben Tage</h2><ul id="next"></ul>
+<div class="foot"><span id="stat" role="status"></span><button id="today" hidden>Zurück zu heute</button><button id="retry" hidden>Nochmals laden</button></div>
+</main>
+<script>{
+const $=i=>document.getElementById(i),SRV='Familywall MCP',p2=n=>String(n).padStart(2,'0');
+const key=d=>`${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`;
+const date=k=>{const[y,m,d]=k.split('-').map(Number);return new Date(y,m-1,d)};
+const add=(k,n)=>{const d=date(k);d.setDate(d.getDate()+n);return key(d)};
+const gap=(a,b)=>Math.round((date(b)-date(a))/864e5);
+const f=(k,o)=>date(k).toLocaleDateString('de-CH',o);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+let now=key(new Date()),day=now,from=null,events=null,error=null,stored=0,mcp,stop=null;
+const first=e=>String(e.date||e.start||'').slice(0,10);
+const last=e=>{const s=first(e),x=String(e.end_date||e.end||s);let k=x.slice(0,10);if(x.slice(11,16)==='00:00'&&k>s)k=add(k,-1);return k<s?s:k};
+const holiday=e=>e.calendar==='Feiertage';
+const on=k=>(events||[]).filter(e=>first(e)<=k&&k<=last(e)).sort((a,b)=>holiday(a)-holiday(b)||!!b.all_day-!!a.all_day||String(a.start||'').localeCompare(String(b.start||'')));
+const time=(e,k)=>{if(e.all_day||!e.start)return'Ganztags';const a=first(e)===k?e.start.slice(11,16):'',b=e.end&&last(e)===k?e.end.slice(11,16):'';return a&&b?`${a}–${b}`:a?`ab ${a}`:b?`bis ${b}`:'Ganztags'};
+const TXT={needs_reauth:'Die Verbindung zu FamilyWall ist abgelaufen. Verbinde sie in den Claude-Einstellungen neu.',server_not_connected:'FamilyWall ist in deinem Claude-Konto nicht verbunden.',blocked_by_policy:'Der Zugriff auf FamilyWall ist gesperrt.',approval_required:'Bitte erlaube dieser Seite den Zugriff auf FamilyWall.'};
+function draw(){
+ $('wd').textContent=f(day,{weekday:'long'});$('num').textContent=date(day).getDate();$('month').textContent=f(day,{month:'long',year:'numeric'});
+ const g=gap(now,day);$('rel').textContent=({0:'Heute',1:'Morgen',2:'Übermorgen','-1':'Gestern','-2':'Vorgestern'})[g]||(g>0?`in ${g} Tagen`:`vor ${-g} Tagen`);
+ $('sheet').className=date(day).getDay()?'':'sun';$('today').hidden=!g;$('retry').hidden=!error;
+ const L=$('list'),N=$('next');L.replaceChildren();N.replaceChildren();
+ const msg=t=>L.append(el('li','msg',t));
+ if(!events)msg(error||'Termine werden geladen …');
+ else{const es=on(day);if(!es.length)msg('Keine Termine');
+  for(const e of es){const li=el('li',holiday(e)?'hol':''),d=el('div');li.append(el('span','t',holiday(e)?'Feiertag':time(e,day)),d);d.append(el('b','',e.title||'Ohne Titel'));
+   if(e.location)d.append(el('small','',e.location));
+   if(e.notes&&!holiday(e)){if(e.location)d.append(el('br'));d.append(el('small','',e.notes))}L.append(li)}}
+ for(let i=1;i<8;i++){const k=add(day,i),li=el('li'),b=el('button'),s=el('span'),es=on(k);
+  b.append(el('strong','',f(k,{weekday:'short',day:'numeric',month:'numeric'})),s);
+  if(!es.length)s.textContent=events?'Keine Termine':'…';
+  for(const e of es)s.append(el('span','',(e.all_day||holiday(e)?'':time(e,k).split('–')[0]+' ')+(e.title||'Ohne Titel')));
+  b.onclick=()=>{go(k);scrollTo(0,0)};li.append(b);N.append(li)}
+ $('stat').textContent=events?(error?'Aktualisierung fehlgeschlagen. ':'')+'Stand '+new Date(stored).toLocaleString('de-CH',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+}
+function load(force){
+ if(!mcp)return;
+ if(!force&&from&&day>=add(from,3)&&add(day,8)<=add(from,45))return;
+ if(stop)stop();from=add(day,-14);events=null;error=null;
+ stop=mcp.watchTool(SRV,'list_events',{start_date:from,days:45},ev=>{
+  if(ev.type==='data'){let p=ev.result.payload;if(typeof p==='string')try{p=JSON.parse(p)}catch{}
+   if(Array.isArray(p?.events)){events=p.events;error=null;stored=ev.result.cache?.storedAt||Date.now()}else error='FamilyWall hat unerwartet geantwortet.'}
+  else{const c=ev.error?.code;if(TXT[c])events=null;error=TXT[c]||'FamilyWall ist gerade nicht erreichbar.'}
+  draw()},{refetchInterval:3e5});
+}
+function go(k){day=k;load();draw()}
+function tick(){const t=key(new Date());if(t!==now){const follow=day===now;now=t;follow?go(t):draw()}}
+$('prev').onclick=()=>go(add(day,-1));$('fwd').onclick=()=>go(add(day,1));$('today').onclick=()=>go(now);$('retry').onclick=()=>{load(true);draw()};
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft')go(add(day,-1));if(e.key==='ArrowRight')go(add(day,1))});
+setInterval(tick,3e4);document.addEventListener('visibilitychange',tick);
+draw();
+(async()=>{mcp=await window.claude?.use?.('mcp').catch(()=>null);if(mcp)load();else error='FamilyWall ist hier nicht verfügbar. Öffne die Seite in Claude.';draw()})();
+}</script></body></html>
