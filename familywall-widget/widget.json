@@ -1,0 +1,4 @@
+{"harness": "2.0", "platform": "android", "name": "Familientermine", "prompt": "Kurze App, die jeden Tag anzeigt, was für ein Event ist, vom Kalender FamilyWall. Das auch als Widget. Soll sich automatisch anpassen.",
+"look": {"level": 3, "style": "Week tiles", "move": "tiles", "idea": "What the family has on today and next", "hero": "Today's date, today's events first in the list", "archetype": "tiles", "palette": "deep blue ground, pale blue accent", "type": "default, date 34 bold, rows 15"},
+"hosts": [], "connector": {"name": "Familywall MCP", "tools": ["list_events"], "reads": ["list_events"]},
+"updates": [{"kind": "poll", "origin": "inferred", "minutes": 30}, {"kind": "clock", "origin": "inferred", "every": 1440}]}
